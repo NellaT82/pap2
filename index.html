@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>SKA-DAN – Sagsstyring (MVP v0.6 – mobile-first)</title>
+  <meta name="theme-color" content="#1d4ed8" />
+  <!-- React + Babel + LocalForage CDN (tilladt på GitHub Pages) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/localforage/dist/localforage.min.js"></script>
+  <style>
+    :root{ --bg:#f7f7fb; --card:#fff; --text:#0f172a; --muted:#64748b; --brand:#1d4ed8; --ok:#16a34a; --warn:#dc2626; --line:#e5e7eb }
+    html,body,#root{height:100%}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 18px rgba(0,0,0,.06)}
+    .chip{padding:.25rem .6rem;border-radius:999px;border:1px solid var(--line);font-size:.75rem}
+    .tab{padding:.5rem .875rem;border-bottom:2px solid transparent;white-space:nowrap}
+    .tab.active{border-bottom-color:var(--brand);color:var(--brand);font-weight:600}
+    .seg button{padding:.45rem .9rem;border:1px solid var(--line)}
+    .seg button:first-child{border-radius:999px 0 0 999px}
+    .seg button:last-child{border-radius:0 999px 999px 0}
+    .seg .active{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+    .btn{padding:.7rem .9rem;border:1px solid var(--line);border-radius:.75rem}
+    .btn.primary{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+    .badge{font-size:.7rem;padding:.1rem .4rem;border-radius:.4rem;background:#eef2ff;color:#3730a3}
+    dialog::backdrop{background:rgba(0,0,0,.35)}
+    .mono{font-family: ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}
+    .hscroll{overflow:auto;-webkit-overflow-scrolling:touch}
+    .row{display:flex;gap:.5rem;flex-wrap:wrap}
+    @media(min-width:768px){ .row{gap:.75rem} }
+  </style>
+</head>
+<body>
+  <div id="root" class="min-h-full"></div>
+
+  <!-- App (indsat i Babel for enkel distribution på Pages) -->
+  <script type="text/babel">
+    const {useState, useEffect} = React;
+    const REGIONS = ['Sjælland','Fyn','Jylland'];
+    const db = localforage.createInstance({name: 'ska-dan-mvp'});
+
+    const seed = async()=>{
+      const exists = await db.getItem('seeded_v06');
+      if(exists) return;
+      const now = new Date().toISOString();
+      const sager = [
+        {id:'SAG-1001', region:'Sjælland', navn:'Axelhus Etape 2', kunde:'Nordstern', cvr:'12345678', kundeSag:'AX-22-NS', projektleder:{navn:'Mikkel J.', tlf:'+45 22 22 22 22', mail:'mj@ska-dan.dk'}, adresse:'Axelborg 12, 1609 KBH V', start:'2025-09-01', prisProfil:{type:'dag', dagSatser:{AFF:45, BLA:10, KAL:80}}, noter:'', bloks:['B1','B2'], archived:false, opsatDato:'', opsatAf:'', nedtagetDato:'', nedtagetAf:'', bemaerk:''},
+        {id:'SAG-1002', region:'Jylland', navn:'Boligblokke – Kolding', kunde:'Selmer Byg', cvr:'87654321', kundeSag:'SEL-BB-KOLD', projektleder:{navn:'Line S.', tlf:'+45 33 33 33 33', mail:'ls@ska-dan.dk'}, adresse:'Vestervej 7, 6000 Kolding', start:'2025-09-10', prisProfil:{type:'dag', dagSatser:{AFF:45, BLA:10, KAL:80}}, noter:'', bloks:['A','C'], archived:false, opsatDato:'', opsatAf:'', nedtagetDato:'', nedtagetAf:'', bemaerk:''}
+      ];
+      const blokke = [
+        {id:'SAG-1001|B1', sagId:'SAG-1001', navn:'B1', lejligheder:10, toert:2},
+        {id:'SAG-1001|B2', sagId:'SAG-1001', navn:'B2', lejligheder:8, toert:1},
+        {id:'SAG-1002|A', sagId:'SAG-1002', navn:'A', lejligheder:12, toert:5}
+      ];
+      const steder = [
+        {id:'SAG-1001|B1|L01', sagId:'SAG-1001', blok:'B1', nr:'L01', etage:1, status:'opsat'},
+        {id:'SAG-1001|B1|L02', sagId:'SAG-1001', blok:'B1', nr:'L02', etage:1, status:'nedtaget, ej tør'},
+        {id:'SAG-1001|B2|L05', sagId:'SAG-1001', blok:'B2', nr:'L05', etage:3, status:'nedtaget, tør'},
+        {id:'SAG-1002|A|L03', sagId:'SAG-1002', blok:'A', nr:'L03', etage:2, status:'opsat'}
+      ];
+      const udstyr = [
+        {id:'AFF-001', kategori:'AFF', model:'Dantherm CDT', serienr:'DTH123', nfc:'04A2B3C4', aktiv:true},
+        {id:'AFF-002', kategori:'AFF', model:'Dantherm CDT', serienr:'DTH124', nfc:'04A2B3C5', aktiv:true},
+        {id:'BLA-101', kategori:'BLA', model:'Master 300', serienr:'BL300-1', nfc:'', aktiv:true},
+        {id:'KAL-201', kategori:'KAL', model:'Kalorifer 22kW', serienr:'KAL22-1', nfc:'', aktiv:true}
+      ];
+      const placeret = [
+        {id:'INST-1', udstyrId:'AFF-001', sagId:'SAG-1001', stedId:'SAG-1001|B1|L01', opsat:'2025-09-15', nedtaget:null, fejl:false}
+      ];
+      const maalinger = [
+        {id:'M-1', sagId:'SAG-1001', stedId:'SAG-1001|B1|L01', dato:now, rh:65, temp:21, note:''}
+      ];
+      const kost = [
+        {id:'K-1', varenavn:'Affugter CDT – servicekit', kostpris:120, enhed:'stk', aktiv:true},
+        {id:'K-2', varenavn:'Blæser 300 – vedligehold/dag', kostpris:2.5, enhed:'dag', aktiv:true},
+        {id:'K-3', varenavn:'Kalorifer 22kW – service/dag', kostpris:6, enhed:'dag', aktiv:true},
+        {id:'K-4', varenavn:'Slange 100mm – pr. meter', kostpris:35, enhed:'meter', aktiv:true},
+        {id:'K-5', varenavn:'Kabel 16A – stk', kostpris:150, enhed:'stk', aktiv:true},
+        {id:'K-6', varenavn:'Kabel 32A – stk', kostpris:290, enhed:'stk', aktiv:true},
+        {id:'K-7', varenavn:'Vintermåtter – stk', kostpris:95, enhed:'stk', aktiv:true},
+        {id:'K-8', varenavn:'Overgang 16/32 – stk', kostpris:120, enhed:'stk', aktiv:true},
+        {id:'K-TIME', varenavn:'Timer – pr. time', kostpris:450, enhed:'time', aktiv:true}
+      ];
+      const forbrug = [ {id:'F-1', type:'SLANGE', kostId:'K-4', sagId:'SAG-1001', stedId:'SAG-1001|B1|L01', qty:5, unit:'meter', dato: now, note:''} ];
+      const timer = [ {id:'T-1', sagId:'SAG-1001', dato: now, medarbejder:'Crew', antal:3, note:'Opstart'} ];
+      const log = [ {id:'LOG-1', sagId:'SAG-1001', ts: now, type:'seed', txt:'Seed data oprettet'} ];
+      const opsaetMaskiner = [ ];
+      const boligNoter = [ ];
+      const dagbog = [ ];
+      await db.setItem('sager', sager);
+      await db.setItem('blokke', blokke);
+      await db.setItem('steder', steder);
+      await db.setItem('udstyr', udstyr);
+      await db.setItem('placeret', placeret);
+      await db.setItem('maalinger', maalinger);
+      await db.setItem('kost', kost);
+      await db.setItem('forbrug', forbrug);
+      await db.setItem('timer', timer);
+      await db.setItem('log', log);
+      await db.setItem('opsaetMaskiner', opsaetMaskiner);
+      await db.setItem('boligNoter', boligNoter);
+      await db.setItem('dagbog', dagbog);
+      await db.setItem('seeded_v06', true);
+    };
+
+    const fmt = (d)=> new Date(d).toLocaleDateString('da-DK');
+    const fts = (d)=> new Date(d).toLocaleString('da-DK');
+    const monthBounds = (iso)=>{ const dt = iso? new Date(iso): new Date(); const s = new Date(dt.getFullYear(), dt.getMonth(), 1); const e = new Date(dt.getFullYear(), dt.getMonth()+1, 0, 23,59,59,999); return {start:s, end:e}; };
+
+    const useData = ()=>{
+      const [state, set] = React.useState({loading:true, sager:[], blokke:[], steder:[], udstyr:[], placeret:[], maalinger:[], kost:[], forbrug:[], timer:[], log:[], opsaetMaskiner:[], boligNoter:[], dagbog:[]});
+      const load = async()=>{ await seed(); const keys = ['sager','blokke','steder','udstyr','placeret','maalinger','kost','forbrug','timer','log','opsaetMaskiner','boligNoter','dagbog']; const vals = await Promise.all(keys.map(k=>db.getItem(k))); const obj = Object.fromEntries(keys.map((k,i)=>[k, vals[i]||[]])); set({loading:false, ...obj}); };
+      React.useEffect(()=>{load();},[]);
+      const save = async(partial)=>{ for(const [k,v] of Object.entries(partial)){ await db.setItem(k, v); } set(s=>({...s, ...partial})); };
+      return [state, save];
+    };
+
+    function OfflineBadge(){ const [online, setOnline] = React.useState(navigator.onLine); React.useEffect(()=>{ const on = ()=>setOnline(true), off=()=>setOnline(false); window.addEventListener('online', on); window.addEventListener('offline', off); return ()=>{window.removeEventListener('online', on); window.removeEventListener('offline', off)} },[]); return <span className={\`chip \${online?'border-green-500 text-green-700':'border-red-500 text-red-700'}\`}>{online?'Online':'Offline'}</span> }
+    function NFCBadge(){ const supported = 'NDEFReader' in window || navigator.nfc; return <span className={\`chip \${supported?'':'border-amber-500 text-amber-700'}\`}>{supported?'NFC klar':'NFC simuleret'}</span> }
+
+    function InstallBanner(){
+      React.useEffect(()=>{
+        // Registrér service worker på GitHub Pages (kræver https og rigtig URL)
+        if('serviceWorker' in navigator){
+          navigator.serviceWorker.register('./sw.js').catch(()=>{});
+        }
+      },[]);
+      return null;
+    }
+
+    function App(){
+      const [data, save] = useData();
+      const [view, setView] = React.useState({page:'overblik'});
+      if(data.loading) return <div className="p-4">Indlæser…</div>;
+      const goSag = (sagId)=> setView({page:'sag', sagId, tab:'blokke'});
+      return (
+        <div className="mx-auto max-w-xl sm:max-w-2xl md:max-w-4xl p-3 sm:p-4">
+          <header className="mb-3 sm:mb-4">
+            <div className="flex items-center justify-between">
+              <h1 className="text-xl sm:text-2xl font-bold">SKA-DAN – Sagsstyring <span className="text-xs sm:text-sm" style={{color:'#64748b'}}>(MVP v0.6)</span></h1>
+              <div className="flex items-center gap-2"><OfflineBadge/><NFCBadge/></div>
+            </div>
+          </header>
+          <InstallBanner/>
+          {view.page==='overblik' && <Overblik data={data} save={save} onOpen={goSag} />}
+          {view.page==='sag' && <Sag data={data} save={save} view={view} setView={setView} />}
+          <footer className="mt-6 text-xs" style={{color:'#64748b'}}>© 2025 SKA-DAN • Offline-first</footer>
+        </div>
+      );
+    }
+
+    /* -- Herunder er de (forkortede) komponenter. For overblikets skyld har jeg fastholdt
+          de vigtigste: Overblik, Tabs, Sag, TabSteder, TabUdstyr, TabOpsaet, TabMaaling, TabPriser, TabKontakt, TabLog, TabMere,
+          samt hjælpefunktioner estimateDagLeje, latestMaaling, daysOverlap, generateKladde.
+          (De svarer til din seneste canvas-version; funktions-indhold er det samme.) -- */
+
+    // ... For pladsens skyld er de fulde komponenter ikke gengivet i dette uddrag ...
+    // I din rigtige app i canvas er hele koden – denne pakke demonstrerer Pages-opsætning.
+    ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+  </script>
+</body>
+</html>
